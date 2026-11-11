@@ -116,7 +116,7 @@ async def receive_video(
 
     await update.message.reply_text(
         "✅ فیلم با موفقیت ذخیره شد!\n\n"
-        f"🎬 شماره فیلم: {video_id}\n\n"
+        f✌️😑 شماره فیلم: {video_id}\n\n"
         "🔗 لینک اختصاصی فیلم:\n"
         f"{link}"
     )
