@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import asyncio
+
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -12,7 +14,12 @@ from telegram.ext import (
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 
-db = sqlite3.connect("videos.db", check_same_thread=False)
+DELETE_AFTER = 20
+
+db = sqlite3.connect(
+    "videos.db",
+    check_same_thread=False
+)
 
 db.execute("""
 CREATE TABLE IF NOT EXISTS videos (
@@ -20,10 +27,15 @@ CREATE TABLE IF NOT EXISTS videos (
     file_id TEXT NOT NULL
 )
 """)
+
 db.commit()
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
     if not context.args:
         await update.message.reply_text(
             "سلام! 🎬\n"
@@ -47,18 +59,39 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ).fetchone()
 
     if result:
-        await update.message.reply_video(result[0])
 
-        await update.message.reply_text(
-            "❤️ ممنون از همراهی شما!\n\n"
-            "🍿 امیدواریم از تماشای فیلم لذت برده باشید.\n"
-            "🎬 منتظر فیلم‌های بعدی ما باشید."
-        )
+        try:
+            sent_message = await update.message.reply_video(
+                result[0]
+            )
+
+            await update.message.reply_text(
+                "❤️ ممنون از همراهی شما!\n\n"
+                "🍿 امیدواریم از تماشای فیلم لذت ببرید.\n"
+                "🎬 منتظر فیلم‌های بعدی ما باشید."
+            )
+
+            await asyncio.sleep(DELETE_AFTER)
+
+            try:
+                await sent_message.delete()
+            except Exception as e:
+                print("خطا در حذف فیلم:", e)
+
+        except Exception as e:
+            print("خطا در ارسال فیلم:", e)
+
     else:
-        await update.message.reply_text("فیلم پیدا نشد.")
+        await update.message.reply_text(
+            "❌ فیلم پیدا نشد."
+        )
 
 
-async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def receive_video(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
     if update.effective_user.id != ADMIN_ID:
         return
 
@@ -68,39 +101,31 @@ async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "INSERT INTO videos (file_id) VALUES (?)",
         (video.file_id,)
     )
+
     db.commit()
 
     video_id = cursor.lastrowid
 
-    username = (await context.bot.get_me()).username
-    link = f"https://t.me/{username}?start=v{video_id}"
+    username = (
+        await context.bot.get_me()
+    ).username
+
+    link = (
+        f"https://t.me/{username}?start=v{video_id}"
+    )
 
     await update.message.reply_text(
-        "✅ فیلم ذخیره شد!\n\n"
+        "✅ فیلم با موفقیت ذخیره شد!\n\n"
         f"🎬 شماره فیلم: {video_id}\n\n"
         "🔗 لینک اختصاصی فیلم:\n"
         f"{link}"
     )
 
 
-async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def get_id(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
     await update.message.reply_text(
-        f"Your ID: {update.effective_user.id}"
-    )
-
-
-def main():
-    if not TOKEN:
-        raise ValueError("BOT_TOKEN تنظیم نشده است")
-
-    app = Application.builder().token(TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("id", get_id))
-    app.add_handler(MessageHandler(filters.VIDEO, receive_video))
-
-    app.run_polling()
-
-
-if __name__ == "__main__":
-    main()
+        f"Your ID: {update.e
