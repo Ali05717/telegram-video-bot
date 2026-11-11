@@ -48,14 +48,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if result:
         await update.message.reply_video(result[0])
+
+        await update.message.reply_text(
+            "❤️ ممنون از همراهی شما!\n\n"
+            "🍿 امیدواریم از تماشای فیلم لذت برده باشید.\n"
+            "🎬 منتظر فیلم‌های بعدی ما باشید."
+        )
     else:
         await update.message.reply_text("فیلم پیدا نشد.")
 
 
-async def receive_video(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
+async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         return
 
@@ -70,7 +73,6 @@ async def receive_video(
     video_id = cursor.lastrowid
 
     username = (await context.bot.get_me()).username
-
     link = f"https://t.me/{username}?start=v{video_id}"
 
     await update.message.reply_text(
@@ -81,10 +83,7 @@ async def receive_video(
     )
 
 
-async def get_id(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
+async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         f"Your ID: {update.effective_user.id}"
     )
@@ -98,10 +97,7 @@ def main():
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("id", get_id))
-
-    app.add_handler(
-        MessageHandler(filters.VIDEO, receive_video)
-    )
+    app.add_handler(MessageHandler(filters.VIDEO, receive_video))
 
     app.run_polling()
 
