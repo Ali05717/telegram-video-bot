@@ -22,23 +22,18 @@ db = sqlite3.connect(
 )
 
 db.execute("""
-CREATE TABLE IF NOT EXISTS videos (
+CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    file_id TEXT NOT NULL
+    file_id TEXT NOT NULL,
+    file_type TEXT NOT NULL,
+    caption_text TEXT DEFAULT ''
 )
 """)
 
 db.commit()
 
-
-async def delete_later(message):
-    await asyncio.sleep(DELETE_AFTER)
-
-    try:
-        await message.delete()
-        print("Video deleted successfully")
-    except Exception as e:
-        print("Delete error:", e)
+# آخرین فایل ارسال‌شده توسط ادمین
+last_file_id = None
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -46,75 +41,134 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
         await update.message.reply_text(
             "سلام! 🎬\n"
-            "برای دریافت فیلم، لینک اختصاصی آن را باز کنید."
+            "برای دریافت فایل، لینک اختصاصی آن را باز کنید."
         )
         return
 
     code = context.args[0]
 
-    if not code.startswith("v"):
+    if not code.startswith("f"):
         return
 
     try:
-        video_id = int(code[1:])
+        file_id = int(code[1:])
     except ValueError:
         return
 
     result = db.execute(
-        "SELECT file_id FROM videos WHERE id=?",
-        (video_id,)
+        "SELECT file_id, file_type, caption_text FROM files WHERE id=?",
+        (file_id,)
     ).fetchone()
 
-    if result:
-        try:
-            sent_message = await update.message.reply_video(
-                result[0]
+    if not result:
+        await update.message.reply_text("❌ فایل پیدا نشد.")
+        return
+
+    telegram_file_id, file_type, caption_text = result
+
+    try:
+        if file_type == "video":
+            sent = await update.message.reply_video(
+                telegram_file_id
+            )
+        else:
+            sent = await update.message.reply_photo(
+                telegram_file_id
             )
 
+        await asyncio.sleep(0.5)
+
+        if caption_text:
+            await update.message.reply_text(caption_text)
+        else:
             await update.message.reply_text(
-                "⚠️ هشدار: فیلم تا ۳۰ ثانیه دیگر حذف می‌شود."
+                "⚠️ متن همراه این فایل تنظیم نشده است."
             )
 
-            context.application.create_task(
-                delete_later(sent_message)
-            )
-
-        except Exception as e:
-            print("Send error:", e)
-
-    else:
-        await update.message.reply_text(
-            "❌ فیلم پیدا نشد."
+        context.application.create_task(
+            delete_later(sent)
         )
 
+    except Exception as e:
+        print("Send error:", e)
 
-async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+async def delete_later(message):
+
+    await asyncio.sleep(DELETE_AFTER)
+
+    try:
+        await message.delete()
+        print("File message deleted.")
+    except Exception as e:
+        print("Delete error:", e)
+
+
+async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+    global last_file_id
 
     if update.effective_user.id != ADMIN_ID:
         return
 
-    video = update.message.video
+    message = update.message
+
+    if message.video:
+        telegram_file_id = message.video.file_id
+        file_type = "video"
+
+    elif message.photo:
+        telegram_file_id = message.photo[-1].file_id
+        file_type = "photo"
+
+    else:
+        return
 
     cursor = db.execute(
-        "INSERT INTO videos (file_id) VALUES (?)",
-        (video.file_id,)
+        "INSERT INTO files (file_id, file_type) VALUES (?, ?)",
+        (telegram_file_id, file_type)
     )
 
     db.commit()
 
-    video_id = cursor.lastrowid
+    last_file_id = cursor.lastrowid
 
-    username = (
-        await context.bot.get_me()
-    ).username
+    username = (await context.bot.get_me()).username
 
-    link = f"https://t.me/{username}?start=v{video_id}"
+    link = f"https://t.me/{username}?start=f{last_file_id}"
+
+    await message.reply_text(
+        "✅ فایل با موفقیت ذخیره شد!\n\n"
+        f"شماره فایل: {last_file_id}\n\n"
+        "حالا متن دلخواهت را در پیام بعدی بفرست.\n\n"
+        f"🔗 لینک اختصاصی:\n{link}"
+    )
+
+
+async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+    global last_file_id
+
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    if not last_file_id:
+        await update.message.reply_text(
+            "❌ هنوز فایلی برای تنظیم متن وجود ندارد."
+        )
+        return
+
+    text = update.message.text
+
+    db.execute(
+        "UPDATE files SET caption_text=? WHERE id=?",
+        (text, last_file_id)
+    )
+
+    db.commit()
 
     await update.message.reply_text(
-        "🙄🩸 فیلم با موفقیت ذخیره شد!\n\n"
-        f"✌️😑 شماره فیلم: {video_id}\n\n"
-        "🔗 لینک اختصاصی فیلم:\n"
-        f"{link}"
+        "✅ متن با موفقیت به آخرین فایل متصل شد."
     )
 
 
@@ -136,7 +190,17 @@ def main():
     app.add_handler(CommandHandler("id", get_id))
 
     app.add_handler(
-        MessageHandler(filters.VIDEO, receive_video)
+        MessageHandler(
+            filters.VIDEO | filters.PHOTO,
+            receive_file
+        )
+    )
+
+    app.add_handler(
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            receive_text
+        )
     )
 
     print("Bot is running...")
