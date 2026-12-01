@@ -11,7 +11,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 205
+    timeout-minutes: 305
 
     steps:
       - uses: actions/checkout@v4
