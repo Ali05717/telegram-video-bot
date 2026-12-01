@@ -181,8 +181,7 @@ async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def main():
 
-    if not TOKEN:
-        raise ValueError("BOT_TOKEN تنظیم نشده است.")
+    if not TAKEN(9208394372:AAER9vZLowgBt_ftNj5-WU4j12-QtVz_my0)
 
     app = Application.builder().token(TOKEN).build()
 
@@ -205,7 +204,7 @@ def main():
 
     print("Bot is running...")
 
-    app.run_polling()
+    app.(run_polling)
 
 
 if __name__ == "__main__":
